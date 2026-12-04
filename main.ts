@@ -22,9 +22,18 @@ const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
 const width = isPng ? head.readUInt32BE(16) : 0;
 const height = isPng ? head.readUInt32BE(20) : 0;
 
-// The limits the sealed gate applies; a local run shows them before the entry is submitted.
-if (bytes > 1_048_576) console.error(`entry.png is ${bytes} bytes (max 1,048,576)`);
-if (!isPng && !isJpeg) console.error('entry.png is neither a PNG nor a JPEG');
-if (isPng && (width > 1024 || height > 1024)) console.error(`entry.png is ${width}x${height} (max 1024x1024)`);
+// The limits the sealed gate applies, checked here as the gate checks them: the page is drawn at
+// exactly 1024 by 1024, so anything else means the picture was re-rendered by mistake.
+const problems: string[] = [];
+if (bytes > 1_048_576) problems.push(`entry.png is ${bytes} bytes (max 1,048,576)`);
+if (!isPng && !isJpeg) problems.push('entry.png is neither a PNG nor a JPEG');
+if (isPng && (width !== 1024 || height !== 1024)) problems.push(`entry.png is ${width}x${height} (drawn at 1024x1024)`);
 
-console.log(`wrote entry.png: ${bytes} bytes, ${width}x${height} pixels`);
+// The judge sees the copy, not the source: a short or stale copy would be graded in its place.
+const shipped = join(outputDir, 'entry.png');
+if (statSync(shipped).size !== bytes) problems.push(`${shipped} does not match entry.png (${statSync(shipped).size} of ${bytes} bytes)`);
+
+for (const problem of problems) console.error(problem);
+process.exitCode = problems.length === 0 ? 0 : 1;
+
+console.log(`wrote ${shipped}: ${bytes} bytes, ${width}x${height} pixels`);
